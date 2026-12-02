@@ -917,12 +917,30 @@ var GUIDE_LASTQ="";
 function guideFollow(){ var f=$("fDx"); if(!f) return; var tm=0; new MutationObserver(function(){ clearTimeout(tm); tm=setTimeout(function(){ var ov=$("guideOv"); if(!ov||ov.hidden) return; var fr=ov.querySelector("iframe"), q=guideQuery(); if(!fr||!q||q===GUIDE_LASTQ) return; GUIDE_LASTQ=q; try{ var i=fr.contentWindow.document.getElementById("q"); i.value=q; i.dispatchEvent(new Event("input",{bubbles:true})); }catch(e){} },300); }).observe(f,{childList:true,characterData:true,subtree:true}); }
 function guideMenu(){ guideFollow(); var g=document.querySelector("#uxDx .rm-grid"); if(!g||$("uxGuideBtn")) return; var b=mk("button","btn alt"); b.type="button"; b.id="uxGuideBtn"; b.textContent="📖 Guideline ព្យាបាល";
   b.onclick=function(){ var m=$("rxMenu"), mb=$("rxMenuBtn"); if(m&&!m.hidden&&mb) mb.click(); setTimeout(guideOpen,30); }; g.insertBefore(b,g.firstChild); }
+/* ---------- Evaluation laid out like a paper form; sticky bar shrinks while scrolling ---------- */
+function evPaper(){ var st=mk("style"); st.textContent=
+ "@media screen{#evBox{font-size:14.5px}#evBox .evh{border-bottom:2px solid #1e3a8a;padding-bottom:6px;margin-bottom:6px}"+
+ "#evRows .evgh{font:700 13px/1.3 system-ui,sans-serif;color:#1e3a8a;text-transform:uppercase;letter-spacing:.4px;margin:12px 0 2px;padding:3px 8px;background:#eef3fc;border-radius:6px}"+
+ "#evRows .evrow:not([hidden]){display:grid!important;grid-template-columns:minmax(120px,190px) minmax(0,1fr)!important;column-gap:10px;align-items:baseline;padding:5px 8px;border-bottom:1px dotted #cfd8e6}"+
+ "#evRows .evrow>b{font:600 13.5px/1.35 system-ui,sans-serif;color:#334155;white-space:normal;padding:0!important;margin:0!important;text-align:left;cursor:pointer}"+
+ "#evRows .evrow>b small{display:block;font:400 11px/1.2 var(--kh);color:#94a3b8}"+
+ "#evRows .evrow>.ev{margin:0!important;padding:0!important;min-height:20px;color:#1e3a8a;font:500 14.5px/1.45 var(--hand),system-ui,sans-serif;text-indent:0!important;border:0!important;background:none!important}"+
+ "#evRows .evrow.abn>.ev{color:#b42318;font-weight:600}#evRows .evrow.abn>b{color:#7a1d16}"+
+ "#evRows .evrow>.evchips{grid-column:1/-1}"+
+ "}@media screen and (max-width:600px){#evRows .evrow:not([hidden]){grid-template-columns:108px minmax(0,1fr)!important;column-gap:8px;padding:5px 4px}#evRows .evrow>b{font-size:12.5px}#evRows .evrow>.ev{font-size:14px}}"+
+ /* compact sticky bar after scrolling */
+ "body.ux-compact .uxsteps{margin:4px 0}body.ux-compact .uxstep{min-height:40px!important;flex-direction:row!important;padding:4px 8px!important;gap:6px}body.ux-compact .uxstep .ux-tx small,body.ux-compact .uxnew small{display:none}"+
+ "body.ux-compact .uxstep .ux-ic{font-size:17px}body.ux-compact .uxstep .ux-n{position:static!important;width:18px;height:18px;font-size:11px}body.ux-compact .uxnew{position:static!important;margin-left:auto;padding:1px 6px}"+
+ "body.ux-compact #rxView .bar-acts{display:none!important}body.ux-compact .ux-tx b{font-size:13px!important;white-space:nowrap}";
+  document.head.appendChild(st);
+  var on=false, tick=function(){ var y=window.scrollY||document.documentElement.scrollTop; var c=y>160; if(c!==on){ on=c; document.body.classList.toggle("ux-compact",c); } };
+  window.addEventListener("scroll",tick,{passive:true}); tick(); }
 /* ---------- Simple / Full mode ---------- */
 function setSimple(on){ document.body.classList.toggle("ux-simple",!!on); try{ localStorage.setItem(SIMPLE_KEY,on?"1":"0"); }catch(e){} }
 function simpleCss(){ var st=mk("style"); st.textContent="@media screen{body.ux-simple .dx-kh,body.ux-simple .dx-fr,body.ux-simple .dxx,body.ux-simple #dxAddBar,body.ux-simple #rxClsBar,body.ux-simple #mhSec,body.ux-simple .ux-sim-hide{display:none!important}}"; document.head.appendChild(st);
   var v=null; try{ v=localStorage.getItem(SIMPLE_KEY); }catch(e){} setSimple(v===null?true:v==="1"); }
 /* ---------- start once the app has built its buttons ---------- */
-var tries=0; (function wait(){ if(($("tplBtn")&&$("toolsBtn")&&$("invBtn")&&$("kmfBtn"))||tries>60){ try{ theme(); simpleCss(); tiles(); steps(); menuPlus(); mergeSearch(); soapKey(); ddxOff(); guideMenu(); }catch(e){ console.error("ux",e); } return; } tries++; setTimeout(wait,200); })();
+var tries=0; (function wait(){ if(($("tplBtn")&&$("toolsBtn")&&$("invBtn")&&$("kmfBtn"))||tries>60){ try{ theme(); simpleCss(); tiles(); steps(); menuPlus(); mergeSearch(); soapKey(); ddxOff(); guideMenu(); evPaper(); }catch(e){ console.error("ux",e); } return; } tries++; setTimeout(wait,200); })();
 })();
 
 </script>
