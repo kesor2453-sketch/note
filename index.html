@@ -468,7 +468,7 @@
       <p class="hint">ឯកសារត្រូវមានជួរឈរ៖ ICD 10 · EN · KH · FR។ បញ្ជីនេះរក្សាទុកក្នុង browser ហើយប្រើសម្រាប់ស្វែងរករោគវិនិច្ឆ័យទាំងអស់។</p>
     </fieldset>
     <div class="actions">
-      <span style="margin-right:auto;font:12px var(--body);color:var(--muted)">Rx Clinic v119</span>
+      <span style="margin-right:auto;font:12px var(--body);color:var(--muted)">Rx Clinic v120</span>
       <button class="btn alt" id="settingsClose" type="button">បិទ</button>
       <button class="btn" type="submit">រក្សាទុកការកំណត់</button>
     </div>
@@ -943,6 +943,135 @@ function simpleCss(){ var st=mk("style"); st.textContent="@media screen{body.ux-
 var tries=0; (function wait(){ if(($("tplBtn")&&$("toolsBtn")&&$("invBtn")&&$("kmfBtn"))||tries>60){ try{ theme(); simpleCss(); tiles(); steps(); menuPlus(); mergeSearch(); soapKey(); ddxOff(); guideMenu(); evPaper(); }catch(e){ console.error("ux",e); } return; } tries++; setTimeout(wait,200); })();
 })();
 
+</script>
+<script>
+/* ===== v120 add-on: ✨ AI writes Chief complaint + Present illness · link with AI Observation Médicale (/ai-consultation/) ===== */
+(function(){
+var $=function(id){ return document.getElementById(id); }, mk=function(t,c){ var e=document.createElement(t); if(c) e.className=c; return e; };
+var OBS_URL="../ai-consultation/", BRIDGE_URL="../ai-consultation/ai-bridge.html", RXK="rx2obs", OBK="obs2rx", FRESH=3600000, LANG_KEY="rxTemplates.aiLang";
+var txt=function(id){ var e=$(id); return e?(e.value!=null&&e.tagName==="INPUT"?e.value:e.innerText||e.textContent||"").trim():""; };
+function setDiv(id,v){ var e=$(id); if(!e||v==null) return; e.textContent=String(v); e.dispatchEvent(new Event("input",{bubbles:true})); }
+function setIn(id,v){ var e=$(id); if(!e||v==null||!String(v).trim()) return; e.value=String(v).trim(); e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true})); }
+function toast(m,err){ var t=$("toast"); if(!t) return; t.textContent=m; t.style.color=err?"var(--alert)":"var(--ok)"; clearTimeout(toast.h); toast.h=setTimeout(function(){ t.textContent=""; },5000); }
+function mhText(){ return [].map.call(document.querySelectorAll("#mhRows .mhrow"),function(r){ var v=r.querySelector(".mv"), l=r.querySelector("label"); v=v?v.innerText.trim():""; if(!v) return ""; return ((l&&l.firstChild&&l.firstChild.nodeValue)||"").trim()+": "+v; }).filter(Boolean).join("\n"); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function defLang(){ var v=null; try{ v=localStorage.getItem(LANG_KEY); }catch(e){} if(v) return v;
+  var a=""; try{ a=localStorage.getItem("rxTemplates.lang")||""; }catch(e){} return /fr/.test(a)?"fr":a==="kh"?"km":"en"; }
+
+/* ---------- bridge to the shared Google sign-in + Apps Script AI proxy ---------- */
+var frame=null, frameP=null;
+function bridge(){ if(frameP) return frameP;
+  frameP=new Promise(function(ok,no){ frame=mk("iframe"); frame.src=BRIDGE_URL; frame.title="AI bridge"; frame.setAttribute("aria-hidden","true");
+    frame.style.cssText="position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0";
+    var to=setTimeout(function(){ frameP=null; no(new Error("AI bridge មិនឆ្លើយ — សូមពិនិត្យអ៊ីនធឺណិត")); },20000);
+    frame.onload=function(){ var w=frame.contentWindow; if(!w||!w.bridgeReady){ clearTimeout(to); frameP=null; no(new Error("រកមិនឃើញ ai-bridge.html នៅ /ai-consultation/")); return; }
+      w.bridgeReady.then(function(){ clearTimeout(to); ok(w); },function(e){ clearTimeout(to); frameP=null; no(e); }); };
+    document.body.appendChild(frame); });
+  return frameP; }
+
+/* ---------- AI: chief complaint + present illness ---------- */
+var LNAME={fr:"French (medical French as used in Cambodian hospitals)",en:"English",km:"Khmer (keep usual medical terms in French or English in parentheses)"};
+function buildPrompt(lang){
+  var d={age:txt("pAge"),sex:txt("pSex"),weight:txt("pWt"),chief_complaint_notes:txt("fCo"),history_notes:txt("fHo"),past_history_context:mhText().slice(0,1500)};
+  return "You are an experienced physician writing an outpatient medical record.\n"+
+  "Rewrite the doctor's short notes into a professional Chief complaint and History of present illness, written in "+LNAME[lang]+".\n"+
+  "The notes may be Khmer, French or English shorthand — interpret them.\n\nSTRICT RULES:\n"+
+  "- Use ONLY the information given. Never invent symptoms, durations, findings, treatments, values or negatives.\n"+
+  "- cc: one short line (main complaint(s) + duration), e.g. \"Fièvre et toux depuis 3 jours\".\n"+
+  "- hpi: a short chronological narrative (2-6 sentences): onset, character, evolution, associated signs, treatments already taken; pertinent negatives only if stated.\n"+
+  "- past_history_context is background only: do not copy it into hpi unless it directly explains the present illness.\n"+
+  "- If the notes are too thin, keep the text short rather than adding anything.\n\n"+
+  "Return ONLY a JSON object (no markdown fences): {\"cc\":\"...\",\"hpi\":\"...\"}\n\nDATA:\n"+JSON.stringify(d,null,1); }
+function parseJSON(t){ var a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<a) throw new Error("AI បានឆ្លើយមិនត្រឹមត្រូវ — សាកម្តងទៀត"); return JSON.parse(t.slice(a,b+1)); }
+
+var panel=null;
+function showPanel(html){ panel.innerHTML=html; panel.hidden=false; }
+function loginHtml(msg){ return '<div class="aihx-msg">'+esc(msg)+'</div><div class="aihx-acts"><button type="button" class="btn" data-a="login">🔑 Login ដោយ Google</button><button type="button" class="btn alt" data-a="openobs">🩺 បើក AI Observation ដើម្បី Login</button><button type="button" class="btn alt" data-a="close">✕</button></div><div class="aihx-note">ប្រើគណនី Google ដូចក្នុង AI Observation Médicale (Login ម្តង ប្រើបានទាំងពីរ)។</div>'; }
+function runAI(){
+  if(!txt("fCo")&&!txt("fHo")){ toast("សូមវាយ C/O ឬ H/O ខ្លីៗជាមុនសិន (ខ្មែរ / FR / EN ក៏បាន)",1); var c=$("fCo"); if(c) c.focus(); return; }
+  var lang=panel.dataset.lang=$("aihxLang").value; try{ localStorage.setItem(LANG_KEY,lang); }catch(e){}
+  var b=$("aihxBtn"); b.disabled=true; b.textContent="⏳ AI កំពុងសរសេរ...";
+  showPanel('<div class="aihx-msg">⏳ AI កំពុងសរសេរ Chief complaint និង Present illness...</div>');
+  bridge().then(function(w){ return w.bridgeAsk(buildPrompt(lang)); }).then(function(t){
+    var o=parseJSON(t);
+    showPanel('<div class="aihx-h">✨ AI · '+({fr:"Français",en:"English",km:"ខ្មែរ"}[lang])+' — ពិនិត្យ និងកែបាន មុនដាក់ចូល</div>'+
+      '<label>C/O · Chief complaint</label><textarea id="aihxCc" rows="2">'+esc(o.cc||"")+'</textarea>'+
+      '<label>H/O · Present illness</label><textarea id="aihxHpi" rows="6">'+esc(o.hpi||"")+'</textarea>'+
+      '<div class="aihx-acts"><button type="button" class="btn" data-a="apply">✓ ដាក់ចូលវេជ្ជបញ្ជា</button><button type="button" class="btn alt" data-a="again">↻ សរសេរម្តងទៀត</button><button type="button" class="btn alt" data-a="close">✕ បោះបង់</button></div>'+
+      '<div class="aihx-note">AI ជួយសរសេរតែប៉ុណ្ណោះ — គ្រូពេទ្យត្រូវពិនិត្យមុនប្រើ។</div>');
+  }).catch(function(e){ var m=String(e&&e.message||e);
+    if(m==="NOLOGIN") showPanel(loginHtml("សូម Login ដោយ Google ជាមុនសិន ដើម្បីប្រើ AI"));
+    else showPanel('<div class="aihx-msg err">បញ្ហា: '+esc(m)+'</div><div class="aihx-acts"><button type="button" class="btn alt" data-a="again">↻ សាកម្តងទៀត</button><button type="button" class="btn alt" data-a="close">✕</button></div>');
+  }).then(function(){ b.disabled=false; b.textContent="✨ AI សរសេរ C/O · H/O"; });
+}
+function onPanel(e){ var a=e.target.closest("[data-a]"); if(!a) return; a=a.dataset.a;
+  if(a==="close"){ panel.hidden=true; return; }
+  if(a==="again"){ runAI(); return; }
+  if(a==="openobs"){ window.open(OBS_URL,"_blank"); return; }
+  if(a==="login"){ var w=frame&&frame.contentWindow; if(!w||!w.bridgeLogin){ window.open(OBS_URL,"_blank"); return; }
+    w.bridgeLogin().then(function(){ runAI(); },function(err){ showPanel(loginHtml("Login មិនបាន ("+(err&&err.code||err&&err.message||err)+") — សូមបើក AI Observation ហើយ Login នៅទីនោះ រួចចុច ✨ ម្តងទៀត។")); }); return; }
+  if(a==="apply"){ var cc=$("aihxCc").value.trim(), hp=$("aihxHpi").value.trim(); if(cc) setDiv("fCo",cc); if(hp) setDiv("fHo",hp); panel.hidden=true; toast("✓ បានដាក់ C/O និង H/O ពី AI"); }
+}
+
+/* ---------- send this patient to AI Observation Médicale ---------- */
+var PE_MAP={gen:"general",ent:"ent",cv:"cardio",resp:"resp",gi:"gi",cns:"cns",skin:"skin",uro:"uro",mental:"mental",other:"other"};
+function toObs(){
+  var exam={}; [].forEach.call(document.querySelectorAll(".perow"),function(r){ var k=PE_MAP[r.dataset.sys], pv=r.querySelector(".pv");
+    if(k&&r.dataset.st==="abnormal"&&pv) exam[k]={st:"A",txt:pv.textContent.split(" | ")[0].trim()}; });
+  var rec={t:Date.now(),from:"rx",patient:{name:txt("pName"),age:txt("pAge"),sex:txt("pSex"),ward:[txt("pWard"),txt("pBed")].filter(Boolean).join(", ")},
+    cc:txt("fCo"),hpi:txt("fHo"),atcd:mhText().slice(0,2000),
+    vitals:{TA:txt("vBp"),FC:txt("vP"),FR:txt("vRr"),T:txt("vT"),SpO2:txt("vSpo2"),Poids:txt("pWt").replace(/\s*kg$/i,"")},exam:exam,dx:txt("fDx")};
+  try{ localStorage.setItem(RXK,JSON.stringify(rec)); }catch(e){ toast("មិនអាចផ្ញើបាន: "+e.message,1); return; }
+  var w=null; try{ w=window.open(OBS_URL+"?from=rx","_blank"); }catch(e){}
+  if(!w) location.href=OBS_URL+"?from=rx"; else toast("🩺 បានបើក AI Observation — ពេលរួច ចុច ℞ វេជ្ជបញ្ជា ដើម្បីផ្ញើត្រឡប់មកវិញ");
+}
+
+/* ---------- receive the finished observation back ---------- */
+function importObs(){
+  var h=null; try{ h=JSON.parse(localStorage.getItem(OBK)||"null"); }catch(e){}
+  if(!h||Date.now()-(h.t||0)>FRESH) return;
+  try{ localStorage.removeItem(OBK); }catch(e){}
+  var rxView=$("rxView"); if(rxView&&rxView.hidden){ var nb=document.querySelector('.nav[data-go="rx"]'); if(nb) nb.click(); }
+  var p=h.patient||{}, v=h.vitals||{};
+  if(p.name) setDiv("pName",p.name); if(p.age) setDiv("pAge",p.age); if(p.sex) setDiv("pSex",p.sex==="M"?"M":p.sex==="F"?"F":p.sex);
+  if(v.Poids) setDiv("pWt",String(v.Poids).replace(/\s*kg$/i,"")+" kg");
+  setIn("vBp",v.TA); setIn("vP",v.FC); setIn("vRr",v.FR); setIn("vT",v.T); setIn("vSpo2",v.SpO2);
+  if(h.cc) setDiv("fCo",h.cc); if(h.hpi) setDiv("fHo",h.hpi);
+  var dx=h.dx||[], f=function(x){ return x.dx+(x.icd10?" ("+x.icd10+")":""); };
+  var main=dx.filter(function(x){ return x.type==="principal"; })[0]||dx[0];
+  if(main){ setDiv("fDx",f(main)); var rest=dx.filter(function(x){ return x!==main; }); setDiv("fDx2",rest.map(f).join("; ")); }
+  if(h.workup&&!txt("fInv")) setDiv("fInv",h.workup);
+  if(h.exam&&$("soapO")){ var o=$("soapO"); o.innerText=h.exam; o.dataset.edited="1"; o.dispatchEvent(new Event("input",{bubbles:true})); }
+  toast("✓ បានទាញ Observation ពី AI: C/O · H/O · Dx"+(main&&main.icd10?" ("+main.icd10+")":"")+" — ជ្រើសគំរូថ្នាំ ② បន្ត");
+  try{ var s=$("sheet")||$("rxView"); if(s) s.scrollIntoView({behavior:"smooth",block:"start"}); }catch(e){}
+}
+
+/* ---------- UI ---------- */
+function build(){
+  var hx=document.querySelector(".patient.p-hx"); if(!hx||$("aihxBar")) return;
+  var bar=mk("div","aihx-bar noprint"); bar.id="aihxBar";
+  bar.innerHTML='<button type="button" class="btn alt aihx-ai" id="aihxBtn" title="AI សរសេរ Chief complaint និង Present illness ពីកំណត់ចំណាំខ្លីៗ">✨ AI សរសេរ C/O · H/O</button>'+
+    '<select id="aihxLang" aria-label="AI language"><option value="fr">FR</option><option value="en">EN</option><option value="km">ខ្មែរ</option></select>'+
+    '<button type="button" class="btn alt aihx-obs" id="aihxObs" title="ផ្ញើអ្នកជំងឺនេះទៅ AI Observation Médicale ដើម្បីសរសេរ Observation ពេញ (PE គ្រប់ប្រព័ន្ធ · ICD-10)">🩺 Observation ពេញ →</button>';
+  hx.parentNode.insertBefore(bar,hx.nextSibling);
+  panel=mk("div","aihx-panel noprint"); panel.id="aihxPanel"; panel.hidden=true; bar.parentNode.insertBefore(panel,bar.nextSibling);
+  $("aihxLang").value=defLang(); $("aihxBtn").onclick=runAI; $("aihxObs").onclick=toObs; panel.addEventListener("click",onPanel);
+  var st=mk("style"); st.textContent=".aihx-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}.aihx-bar .btn{min-height:36px;padding:6px 12px;font-size:14px}"+
+    ".aihx-ai{background:linear-gradient(90deg,#eef2ff,#f5f0ff)!important;border-color:#c7c2f0!important;color:#4b2fa0!important}.aihx-obs{color:#0b6e99!important}"+
+    "#aihxLang{min-height:36px;border:1px solid #cdd6e6;border-radius:10px;padding:0 6px;background:#fff;font:600 13px system-ui,sans-serif}"+
+    ".aihx-panel{border:1px solid #d9d2f5;background:#fbfaff;border-radius:14px;padding:10px 12px;margin:0 0 10px}.aihx-panel[hidden]{display:none}"+
+    ".aihx-panel label{display:block;font:700 12px system-ui,sans-serif;color:#6b6290;margin:8px 0 3px}.aihx-panel textarea{width:100%;box-sizing:border-box;border:1px solid #d5dce8;border-radius:10px;padding:8px;font:15px/1.45 var(--body,system-ui);resize:vertical}"+
+    ".aihx-h{font:700 13px system-ui,sans-serif;color:#4b2fa0}.aihx-msg{font:14px var(--kh,system-ui);color:#334}.aihx-msg.err{color:var(--alert,#b42318)}.aihx-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.aihx-acts .btn{min-height:34px;padding:5px 12px;font-size:14px}"+
+    ".aihx-note{font:12px var(--kh,system-ui);color:#7a879c;margin-top:6px}";
+  document.head.appendChild(st);
+}
+
+var tries=0; (function wait(){ if(($("tplBtn")&&$("toolsBtn"))||tries>75){ try{ build();
+    if(/[?&]from=obs\b/.test(location.search)){ whenOpen(importObs); try{ history.replaceState(null,"",location.pathname); }catch(e){} }
+  }catch(e){ console.error("aihx",e); } return; } tries++; setTimeout(wait,200); })();
+function whenOpen(fn,n){ n=n||0; if(document.body.classList.contains("gated")&&n<1200){ setTimeout(function(){ whenOpen(fn,n+1); },500); return; } setTimeout(fn,n?1500:700); }
+window.addEventListener("storage",function(e){ if(e.key===OBK&&e.newValue) whenOpen(importObs); });
+})();
 </script>
 <script>
 /* single-file version: remove any service worker left from the earlier multi-file version so updates show at once */
