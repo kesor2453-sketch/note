@@ -153,6 +153,7 @@ body{padding-bottom:76px}
     <div class="g" style="grid-template-columns:minmax(0,1fr)">
       <label class="req"><span data-t="cc_l">Chief complaint (C/O) — បំពេញស្វ័យប្រវត្តិ · ចុចជ្រើសបន្ថែម/ដកចេញ</span><textarea id="cc" rows="1"></textarea></label><div class="picks" id="pk-cc"></div>
       <label><span data-t="hpi_l">History of present illness / Past history / Allergy</span><textarea id="hpi" rows="2"></textarea></label>
+      <label><span data-t="evo_l">Evolution / clinical course</span><textarea id="evo" rows="1"></textarea></label>
     </div>
   </section>
 
@@ -780,6 +781,7 @@ addr:["អាសយដ្ឋាន / ទូរស័ព្ទ","Address / phone"
 s_t:["Subjective — រោគសញ្ញា","Subjective — symptoms","Subjectif — symptômes"],
 cc_l:["Chief complaint (C/O) — បំពេញស្វ័យប្រវត្តិ · ចុចជ្រើសបន្ថែម/ដកចេញ","Chief complaint (C/O) — auto-filled · tap to add/remove","Motif de consultation — rempli automatiquement · touchez pour ajouter/retirer"],
 hpi_l:["History of present illness / Past history / Allergy","History of present illness / Past history / Allergy","Histoire de la maladie / Antécédents / Allergies"],
+evo_l:["ការវិវត្តន៍ជំងឺ (Evolution)","Evolution / clinical course","Évolution / évolution clinique"],
 o_t:["Objective — សញ្ញាជីវិត និងការពិនិត្យ","Objective — vital signs & examination","Objectif — signes vitaux et examen"],
 wt:["ទម្ងន់ (kg)","Weight (kg)","Poids (kg)"],
 exam_l:["Physical examination — បំពេញស្វ័យប្រវត្តិ · ចុចជ្រើសបន្ថែម/ដកចេញ","Physical examination — auto-filled · tap to add/remove","Examen clinique — rempli automatiquement · touchez pour ajouter/retirer"],
@@ -1035,13 +1037,13 @@ const REQ=[["r_name",()=>$("pname").value],["r_age",()=>$("age").value&&$("sex")
 function fit(t){t.style.height="auto";t.style.height=(t.scrollHeight+2)+"px"}
 function fitAll(){document.querySelectorAll("main textarea").forEach(fit)}
 function check(){let n=0;$("checks").innerHTML=REQ.map(([l,f])=>{const ok=!!f();n+=ok;return`<span class="ck${ok?" ok":""}">${t(l)}</span>`}).join("");$("score").textContent=n+"/"+REQ.length;$("score2").textContent="NPCA "+n+"/"+REQ.length;$("score2").classList.toggle("ok",n===REQ.length);(window.requestAnimationFrame||setTimeout)(fitAll);$("score").style.color=n===REQ.length?"var(--ok)":"var(--teal)"}
-const F=["pname","age","sex","date","card","addr","cc","hpi","t","bp","hr","rr","spo2","wt","exam","inv","icd","dxname","icd2","adv","fu","ref","doc","fac"];
+const F=["pname","age","sex","date","card","addr","cc","hpi","evo","t","bp","hr","rr","spo2","wt","exam","inv","icd","dxname","icd2","adv","fu","ref","doc","fac"];
 function data(){const o={};F.forEach(k=>o[k]=$(k).value);o.rx=[...$("rx").children].map(vals).filter(r=>r[0]);return o}
 function text(){
   const o=data();
   const rxl=o.rx.map((r,i)=>{const sl=[r[2],r[3],r[4],r[5]];const pat=sl.map(x=>x||"0").join("-");const st=slotTxt(sl);
     return`   ${i+1}. ${r[0]} — ${r[1]}${st?" | "+st+" ("+pat+")":""}${r[6]?" × "+r[6]+" "+t("days_w"):""}${r[7]?", "+mealKh(r[7])+(LI?"":" ("+mealEn(r[7])+")"):""}${r[8]?"  [Qty: "+r[8]+"]":""}${r[9]?"  ("+r[9]+")":""}`}).join("\n");
-  return`OPD CONSULTATION (SOAP)\n${o.fac}\nDate: ${o.date}   Card: ${o.card}\nPatient: ${o.pname}   Age: ${o.age}y   Sex: ${o.sex?t(o.sex==="M"?"male":"female"):""}   Wt: ${o.wt}kg\n\nS: C/O ${o.cc}\n   ${o.hpi}\nO: T ${o.t}°C, BP ${o.bp}, HR ${o.hr}, RR ${o.rr}, SpO2 ${o.spo2}%\n   ${o.exam}\n   Inv: ${o.inv}\nA: ${o.dxname}  [ICD-10: ${o.icd}]${o.icd2?"\n   Secondary: "+o.icd2.replace(/\n/g,"; "):""}\nP: Rx (${slotK().join("-")})\n${rxl}\n   Advice: ${o.adv}\n   F/U: ${o.fu}${o.ref?"\n   Referral: "+o.ref:""}\n\nDoctor: ${o.doc}`;
+  return`OPD CONSULTATION (SOAP)\n${o.fac}\nDate: ${o.date}   Card: ${o.card}\nPatient: ${o.pname}   Age: ${o.age}y   Sex: ${o.sex?t(o.sex==="M"?"male":"female"):""}   Wt: ${o.wt}kg\n\nS: C/O ${o.cc}\n   ${o.hpi}${o.evo?"\n   Evolution: "+o.evo:""}\nO: T ${o.t}°C, BP ${o.bp}, HR ${o.hr}, RR ${o.rr}, SpO2 ${o.spo2}%\n   ${o.exam}\n   Inv: ${o.inv}\nA: ${o.dxname}  [ICD-10: ${o.icd}]${o.icd2?"\n   Secondary: "+o.icd2.replace(/\n/g,"; "):""}\nP: Rx (${slotK().join("-")})\n${rxl}\n   Advice: ${o.adv}\n   F/U: ${o.fu}${o.ref?"\n   Referral: "+o.ref:""}\n\nDoctor: ${o.doc}`;
 }
 
 function toast(m){const t=$("toast");t.textContent=m;t.style.opacity=1;clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,2000)}
